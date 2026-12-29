@@ -16,7 +16,6 @@ typedef struct trace {
   int gone;          /* it closed */
   int sig;           /* the signal of the last stop */
   int dirty;         /* the borrowed thread is not back in its place yet */
-  int readable;      /* we can look at the code of the system library */
   struct reg saved;  /* where the borrowed thread was */
   intptr_t syscall_at;
   uint64_t old_authid;
@@ -28,10 +27,11 @@ typedef struct trace {
  * syscall_at: address of a `syscall` instruction in its libkernel. */
 int trace_attach(trace_t *t, pid_t pid, intptr_t syscall_at);
 
-/* What the borrowed thread was doing when it was stopped. */
+/* What the borrowed thread was doing when it was stopped. This only looks at
+ * its registers, never at the code it was running (see trace_calm). */
 enum {
-  CALM_NO = -1,  /* maybe still inside the system: the worst moment */
-  CALM_BUSY = 0, /* running its own code: only if there is no better one */
+  CALM_NO = -1,  /* maybe still inside the system: never borrow it now */
+  CALM_BUSY = 0, /* running its own code: fine */
   CALM_YES = 1   /* waiting in the system: the best moment */
 };
 int trace_calm(const trace_t *t);

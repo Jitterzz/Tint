@@ -1,6 +1,6 @@
 # Tint
 
-Change the light color of your PS5 controller. For jailbroken PS5s.
+Change the light color of your PS5 controller. For jailbroken PS5s, firmware 1.00 to 14.42.
 
 Load `tint.elf`, open the address it shows on your phone, and pick a color. It stays on the home screen and in your games.
 
@@ -19,30 +19,51 @@ Nothing on the PS5 is patched. The page is built in and loads nothing from the i
 
 ## Install
 
-1. Jailbreak your PS5 like you always do. If you use a HEN, load it **before** Tint (see [Good to know](#good-to-know)).
-2. Load `tint.elf`, one of these ways:
-   - **[Payload Manager](https://github.com/itsPLK/ps5-payload-manager)**: add this address as a source, then install and start Tint from there. You get updates the same way.
-     ```
-     https://github.com/Jitterzz/Tint/releases/latest/download/payload.json
-     ```
-     You can also download `tint.elf` from the [latest release](https://github.com/Jitterzz/Tint/releases/latest) and add it yourself: open Payload Manager's page on a computer or phone (`http://` + the address of your PS5 + `:8084`), go to **Get Payloads** and press the upload button at the top, the arrow pointing up. Then start Tint from the **Dashboard**.
-     Add Tint to **Autoload** and your color is back after every jailbreak.
-   - **[PS5Upload](https://github.com/phantomptr/ps5upload)**: download `tint.elf`, open **Payloads > Send payload**, choose the file and press **Send**. The note about a missing PS5Upload signature is normal. It shows for every payload that is not PS5Upload's own.
-   - **Any ELF loader**: download `tint.elf` from the [latest release](https://github.com/Jitterzz/Tint/releases/latest) and send it to the PS5, port 9021.
-     ```
-     nc -N 192.168.1.24 9021 < tint.elf
-     ```
-     Use the address of your own PS5.
-3. The TV shows a message with an address like `192.168.1.24:8855`. Open it on your phone or computer. Both have to be on the same network as the PS5.
+Download `tint.elf` from the [latest release](https://github.com/Jitterzz/Tint/releases/latest).
+
+1. Jailbreak your PS5 like you always do. If you use a HEN (nexHEN, etaHEN, AniketosHEN and so on), load it first and give it about 15 seconds.
+2. Load `tint.elf`, in one of the ways below.
+3. The TV shows a message with an address like `192.168.1.24:8855`. Open it on your phone or computer, on the same network as the PS5. No message? The address is always your PS5's own, with `:8855` behind it.
 
 Your phone is the best place to pick colors, because you see the controller change while you do it.
+
+### With Payload Manager
+
+[Payload Manager](https://github.com/itsPLK/ps5-payload-manager) keeps Tint on the PS5 and can start it after every jailbreak.
+
+1. On the PS5, open Payload Manager and go to **Get Payloads**. At the bottom is a QR code. Scan it with your phone, or open the address below it on your computer. It ends in `:8084`.
+2. On that page go to **Get Payloads** too, press the upload button at the top (the arrow pointing up) and choose `tint.elf`.
+3. Start Tint from the **Dashboard**. Add it to **Autoload** and your color is back after every jailbreak.
+
+No phone or computer at hand? Put `tint.elf` on a USB drive, in a folder named `pldmgr`, and plug it into the PS5. It shows up under **Get Payloads > USB Storage**. Press **Move to Internal**.
+
+To get updates in there as well, turn on **Settings > Multiple Payload Sources**, open **Manage Sources**, press **Add Source** and paste this address:
+
+```
+https://github.com/Jitterzz/Tint/releases/latest/download/payload.json
+```
+
+### With PS5Upload
+
+In [PS5Upload](https://github.com/phantomptr/ps5upload) go to **Payloads > Send payload**, choose `tint.elf` and press **Send**. The note about a missing PS5Upload signature is normal. It shows for every payload that is not PS5Upload's own.
+
+If you use Payload Manager, **Payloads > On the PS5 > Add a file…** puts Tint in there from your computer.
+
+### With any other ELF loader
+
+Send the file to the PS5, port 9021. Use the address of your own PS5.
+
+```
+nc -N 192.168.1.24 9021 < tint.elf
+```
 
 To update Tint, load the new file. It replaces the one that is running.
 
 ## Good to know
 
 - **Load your HEN first.** Some HENs read the controller on the home screen for their own shortcuts. Only one program can open the controller there. If the HEN comes first, Tint shares its connection. If Tint comes first, the HEN's shortcuts may not work until you stop Tint.
-- **Games start with their own light.** Tint joins a game about 12 seconds after it starts, so it does not get in the way while the game loads.
+- **In games, your color comes about 30 seconds after the game starts.** Tint waits until the game has loaded and then joins it, once. The game may stop for a moment when that happens.
+- **If a game does not like it, Tint stays out.** When a game closes or the PS5 crashes right after Tint joined it, that game is left alone from then on. You can switch it back on, on the page, while the game is open.
 - **The light flickers in a game?** That game sets its own light all the time. Switch Tint off for it on the page. Tint remembers that.
 - **The light is too dim?** On the PS5, go to Settings > Accessories > Controller (General) > Brightness of Controller Indicators.
 - **There is no password.** Like other payload pages, anyone on your network can open it. All they can do there is change Tint's settings or stop it.
@@ -50,16 +71,18 @@ To update Tint, load the new file. It replaces the one that is running.
 
 ## Which firmwares
 
-Made for 14.42. It is built with a version of the PS5 Payload SDK that knows the firmwares from 1.00 to 14.42, so it should run on those too.
+There is one file for all of them, from 1.00 to 14.42. Tint asks your PS5 for everything it needs, so there is nothing to choose.
 
-If you try it, please [tell us](https://github.com/Jitterzz/Tint/issues) your firmware and whether it worked. If it did not, open the page, tap **Show log**, and paste the log.
+Those are the firmwares the PS5 Payload SDK knows. On a newer one Tint does not start until it is built with a newer SDK.
+
+Nobody can try them all, so please [tell us](https://github.com/Jitterzz/Tint/issues) your firmware and whether it worked. If it did not, open the page, tap **Show log**, and paste the log.
 
 ## How it works
 
 A payload is not allowed to open the controller. The home screen and the games are. So Tint adds a small thread to the home screen, and to the game you open, and that thread sets the light with the PS5's own controller functions (`scePadSetLightBar`).
 
 - It is added with the same method the ELF loader uses: stop the process for a few milliseconds, add two pages of memory, start the thread, let go.
-- It does not patch or hook anything and does not touch the game's own data.
+- It does not patch or hook anything, and it never reads or changes a game's own code or data. From firmware 14.00 on, the PS5 guards the code of PS5 games and crashes when a payload reaches into it.
 - In a game it only uses the controller the game has already opened.
 - If Tint is closed, the thread gives the light back and ends. If Tint is killed, the thread notices within 20 seconds and does the same.
 

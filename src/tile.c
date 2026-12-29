@@ -23,10 +23,10 @@
 #define TEXT2(x) #x
 #define TEXT(x)  TEXT2(x)
 
-int sceAppInstUtilInitialize(void);
-int sceAppInstUtilTerminate(void);
-int sceAppInstUtilAppInstallTitleDir(const char *id, const char *dir, void *unused);
-int sceAppInstUtilAppUnInstall(const char *id);
+int sceAppInstUtilInitialize(void) OPTIONAL;
+int sceAppInstUtilTerminate(void) OPTIONAL;
+int sceAppInstUtilAppInstallTitleDir(const char *id, const char *dir, void *unused) OPTIONAL;
+int sceAppInstUtilAppUnInstall(const char *id) OPTIONAL;
 
 extern const char icon_png[];
 extern const char icon_png_end[];
@@ -80,14 +80,17 @@ static int remove_tile(void) {
 
 static void *tile_main(void *arg) {
   const int adding = arg != NULL;
-  int rc = sceAppInstUtilInitialize();
+  int rc = -1;
 
-  if (rc) {
+  if (!sceAppInstUtilInitialize || !sceAppInstUtilAppInstallTitleDir ||
+      !sceAppInstUtilAppUnInstall) {
+    say("icon: this firmware has no installer for it");
+  } else if ((rc = sceAppInstUtilInitialize())) {
     say("icon: installer did not start (%08x)", (unsigned)rc);
-    rc = -1;
   } else {
     rc = adding ? add_tile() : remove_tile();
-    sceAppInstUtilTerminate();
+    if (sceAppInstUtilTerminate)
+      sceAppInstUtilTerminate();
   }
   app_lock();
   app.tile = rc ? TILE_FAILED : adding ? TILE_ADDED : TILE_REMOVED;

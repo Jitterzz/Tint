@@ -550,8 +550,8 @@ pre { max-height: 260px; margin: 0 0 12px; padding: 14px; overflow: auto; border
     if (!S.games || !S.on) return "Uses its own light.";
     if (g.skip) return "Left alone. It uses its own light.";
     if (g.state === "on") return g.lit ? "Showing your color." : "Waiting for it to use the controller.";
-    if (g.state === "failed") return "Couldn’t join this game. Trying again.";
-    return "Joins in once the game has loaded.";
+    if (g.state === "failed") return "Couldn’t join this game. Switch it off and on to try again.";
+    return "Your color comes about 30 seconds after the game starts.";
   }
 
   function draw() {

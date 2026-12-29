@@ -14,7 +14,7 @@ PS5_PORT ?= 9021
 
 B    := build
 ELF  := tint.elf
-SRCS := main.c http.c config.c tile.c inject.c trace.c target.c util.c
+SRCS := main.c http.c config.c tile.c inject.c trace.c target.c note.c util.c
 OBJS := $(SRCS:%.c=$(B)/%.o)
 
 CFLAGS += -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections \

@@ -6,9 +6,13 @@
 #include <stdint.h>
 
 #define TINT_NAME    "Tint"
-#define TINT_VERSION "1.0.0"
+#define TINT_VERSION "1.0.1"
 #define TINT_PROCESS "tint.elf"
 #define TINT_DIR     "/data/tint"
+
+/* For a system function that some firmware may not have. Without this the ELF
+ * loader would refuse to start Tint there. Check it before calling it. */
+#define OPTIONAL __attribute__((weak))
 
 int64_t now_ms(void);
 

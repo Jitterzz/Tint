@@ -36,11 +36,6 @@ extern const uint8_t worker_bin_end[];
 /* entry.S ends in an int3 within this many bytes. */
 #define ENTRY_SPAN 0x50
 
-/* While there is this much patience left, wait for a better moment. Below
- * that, take the thread as it is, like other loaders do right away. */
-#define BUSY_BELOW 30
-#define ANY_BELOW  0
-
 static intptr_t find_call(pid_t pid, uint32_t module, const char *name) {
   const intptr_t at = kernel_dynlib_dlsym(pid, module, name);
   return at > 0 ? at : 0;
@@ -166,7 +161,7 @@ fail:
   return -1;
 }
 
-int worker_load(worker_t *w, pid_t pid, uint32_t role, const control_t *ctl, int patience) {
+int worker_load(worker_t *w, pid_t pid, uint32_t role, const control_t *ctl, int picky) {
   const size_t code_size = (size_t)(worker_bin_end - worker_bin);
   const char *where = role == ROLE_HOME ? "home screen" : "game";
   intptr_t syscall_at = 0, base = 0;
@@ -180,27 +175,23 @@ int worker_load(worker_t *w, pid_t pid, uint32_t role, const control_t *ctl, int
   s.seq = 2;
   s.ctl = *ctl;
   if (code_size < 64 || code_size > WORKER_PAGE)
-    return LOAD_FAILED;
+    return LOAD_MISSING;
   if (find_calls(pid, role, &s, &syscall_at))
-    return LOAD_FAILED;
-
-  if (proc_is_stopped(pid))
-    return LOAD_LATER; /* the PS5 has put it on hold */
+    return LOAD_MISSING;
 
   /* From here on the process stands still, so keep it short. */
   if (trace_attach(&t, pid, syscall_at)) {
-    say("%s: could not stop process %d (errno %d)", where, (int)pid, errno);
-    return LOAD_FAILED;
+    const int why = errno;
+    say("%s: could not stop process %d (errno %d)", where, (int)pid, why);
+    return why == EBUSY ? LOAD_ON_HOLD : LOAD_FAILED; /* another tool is in there */
   }
   const int calm = trace_calm(&t);
-  if (calm < CALM_YES && patience > (calm == CALM_BUSY ? BUSY_BELOW : ANY_BELOW)) {
+  if (calm < (picky ? CALM_YES : CALM_BUSY)) {
     trace_detach(&t);
-    if (patience % 20 == 1)
-      say("%s: no calm moment yet (%d, call %+lld, rax %llx, flags %llx, code %s)", where,
-          calm, (long long)t.saved.r_rip - (long long)syscall_at,
-          (unsigned long long)t.saved.r_rax, (unsigned long long)t.saved.r_rflags,
-          t.readable ? "readable" : "not readable");
-    return LOAD_LATER;
+    say("%s: not a good moment (%d, call %+lld, rax %llx, flags %llx)", where, calm,
+        (long long)t.saved.r_rip - (long long)syscall_at,
+        (unsigned long long)t.saved.r_rax, (unsigned long long)t.saved.r_rflags);
+    return LOAD_BUSY;
   }
 
   int rc = LOAD_FAILED;
@@ -230,9 +221,8 @@ int worker_load(worker_t *w, pid_t pid, uint32_t role, const control_t *ctl, int
   w->sent = *ctl;
   uint32_t magic = 0;
   w->direct = !mdbg_copyout(pid, w->data, &magic, sizeof(magic)) && magic == TINT_MAGIC;
-  say("%s: worker running in process %d at %llx (calm %d, code %s, debug call %s)",
-      where, (int)pid, (unsigned long long)base, calm,
-      t.readable ? "readable" : "not readable", w->direct ? "works" : "refused");
+  say("%s: worker running in process %d at %llx (calm %d, debug call %s)", where, (int)pid,
+      (unsigned long long)base, calm, w->direct ? "works" : "refused");
   return LOAD_OK;
 }
 

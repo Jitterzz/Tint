@@ -23,41 +23,75 @@
 #include <unistd.h>
 
 #include "inject.h"
+#include "note.h"
 #include "trace.h"
 #include "util.h"
 
 #define LOOP_MS       40
 #define SECOND_MS     1000
 #define SETTLE_HOME   10 /* seconds the home screen gets after it starts */
-#define SETTLE_GAME   12 /* seconds a game gets to load */
+#define SETTLE_GAME   30 /* seconds a game gets to load */
+
+/* Joining stops a process for a few milliseconds. The home screen does not
+ * mind. A PS5 game can miss a frame, lose a button press or open its pause
+ * menu, and some crash when it happens while they start. So Tint stays away
+ * from a game while it loads, and then takes the first good moment. */
+#define LOOKS_HOME    6  /* then a longer break */
+#define LOOKS_PICKY   3  /* of those, wait for the best moment */
+#define LOOKS_GAME    3  /* then this game is left alone until it is opened again */
+#define MISSES_GAME   8  /* times a game did not have what we need */
+#define JOINS_GAME    2  /* a new worker once, if the first one stopped */
+
+/* A process that ends this soon after we joined did not like it. */
+#define SURE_END_MS   3000
 #define QUICK_END_MS  8000
 #define STRIKES_MAX   2
+#define STRIKE_SURE   10
+#define AFTER_LOOK_MS 20000 /* the same for a look that did not lead to a join */
+#define SAFE_MS       12000 /* and after this long, all is well */
 
 app_t app = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
-int sceUserServiceInitialize(const int *priority);
-int sceUserServiceGetLoginUserIdList(int32_t *users);
-int sceUserServiceGetForegroundUser(int32_t *user);
+int sceUserServiceInitialize(const int *priority) OPTIONAL;
+int sceUserServiceGetLoginUserIdList(int32_t *users) OPTIONAL;
+int sceUserServiceGetForegroundUser(int32_t *user) OPTIONAL;
 
 static volatile sig_atomic_t woke_up;
 
 /* One place a worker lives in. */
 typedef struct place {
   const char *name;
+  const char *note; /* see note.h */
   uint32_t role;
   pid_t pid;
   int loaded;
-  int tries;       /* times it was too busy */
+  int looks;       /* times we stopped it without joining */
   int fails;       /* times it did not work */
+  int misses;      /* times it did not have what we need yet */
+  int joins;       /* times we joined this process */
+  int left_alone;  /* no more tries until it is opened again */
+  int noted;       /* the note is there */
   int strikes;     /* times it closed right after we came in */
   int64_t loaded_at;
+  int64_t lived;   /* ms the worker was seen working in there */
+  uint32_t ticks;
+  int64_t looked_at; /* the last time we stopped it without joining */
   int64_t next_try;
   worker_t worker;
   worker_status_t status;
 } place_t;
 
-static place_t home = {.name = "home screen", .role = ROLE_HOME};
-static place_t game = {.name = "game", .role = ROLE_GAME};
+static place_t home = {.name = "home screen",
+                       .note = TINT_DIR "/joining-home",
+                       .role = ROLE_HOME,
+                       .lived = QUICK_END_MS};
+static place_t game = {.name = "game",
+                       .note = TINT_DIR "/joining-game",
+                       .role = ROLE_GAME,
+                       .lived = QUICK_END_MS};
+
+/* How often in a row the PS5 crashed right after we joined the home screen. */
+static char home_crashes[4] = "0";
 
 void app_lock(void) { pthread_mutex_lock(&app.lock); }
 void app_unlock(void) { pthread_mutex_unlock(&app.lock); }
@@ -120,9 +154,11 @@ static void ask_users(int32_t user[TINT_PADS]) {
   if (!asked || now_ms() - asked > 3000) {
     int32_t list[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
     asked = now_ms();
-    if (sceUserServiceGetLoginUserIdList(list) == 0 && list[0] > 0)
+    if (sceUserServiceGetLoginUserIdList && sceUserServiceGetLoginUserIdList(list) == 0 &&
+        list[0] > 0)
       memcpy(known, list, sizeof(known));
-    else if (sceUserServiceGetForegroundUser(&list[0]) == 0 && list[0] > 0)
+    else if (sceUserServiceGetForegroundUser &&
+             sceUserServiceGetForegroundUser(&list[0]) == 0 && list[0] > 0)
       known[0] = list[0];
   }
   memcpy(user, known, TINT_PADS * sizeof(*user));
@@ -157,12 +193,37 @@ static void make_control(control_t *ctl, const config_t *c, uint32_t role,
   }
 }
 
+/* Around the time something could go wrong. */
+static void note_on(place_t *p, const char *what) {
+  note_write(p->note, what);
+  p->noted = 1;
+}
+
+static void note_off(place_t *p) {
+  if (p->noted)
+    note_remove(p->note);
+  p->noted = 0;
+}
+
+static void try_again(place_t *p, int64_t wait_ms) {
+  p->looks = 0;
+  p->fails = 0;
+  p->misses = 0;
+  p->left_alone = 0;
+  p->next_try = now_ms() + wait_ms;
+}
+
 static void forget(place_t *p, pid_t pid, int64_t wait_ms) {
+  note_off(p);
+  if (pid != p->pid) {
+    p->joins = 0;
+    p->lived = QUICK_END_MS; /* nothing to blame us for yet */
+    p->looked_at = 0;
+  }
   p->pid = pid;
   p->loaded = 0;
-  p->tries = 0;
-  p->fails = 0;
-  p->next_try = now_ms() + wait_ms;
+  try_again(p, wait_ms);
+  p->left_alone = p->role == ROLE_GAME && p->joins >= JOINS_GAME;
   memset(&p->worker, 0, sizeof(p->worker));
   memset(&p->status, 0, sizeof(p->status));
 }
@@ -181,13 +242,20 @@ static int follow(place_t *p, pid_t pid, long settle) {
     return 0;
   const int ended = p->pid > 0;
   if (ended) {
-    if (p->loaded && now_ms() - p->loaded_at < QUICK_END_MS) {
-      p->strikes++;
-      say("%s: closed right after the worker started (%d)", p->name, p->strikes);
+    /* A game that crashes stays in the list while the PS5 writes its report,
+     * so this goes by how long the worker was seen working. */
+    const int after_look = p->role == ROLE_GAME && p->looked_at &&
+                           now_ms() - p->looked_at < AFTER_LOOK_MS;
+    if (p->lived < QUICK_END_MS || after_look) {
+      /* Closing a game by hand takes longer than SURE_END_MS. The home screen
+       * gets a second chance, because a HEN can restart it at any time. */
+      p->strikes += p->role == ROLE_GAME && p->lived < SURE_END_MS ? STRIKE_SURE : 1;
+      say("%s: closed soon after we were in it (worker seen for %lld ms, strike %d)",
+          p->name, (long long)(p->joins ? p->lived : 0), p->strikes);
       if (p->role == ROLE_HOME && p->strikes == STRIKES_MAX)
         notify("The home screen restarted twice after %s joined in, so %s stays out now",
                TINT_NAME, TINT_NAME);
-    } else {
+    } else if (p->role == ROLE_GAME || p->strikes < STRIKES_MAX) {
       p->strikes = 0;
     }
     say("%s: process %d ended", p->name, (int)p->pid);
@@ -198,32 +266,70 @@ static int follow(place_t *p, pid_t pid, long settle) {
   return ended;
 }
 
-static void try_load(place_t *p, const control_t *ctl) {
-  if (p->loaded || p->pid <= 0 || now_ms() < p->next_try)
-    return;
+static void try_load(place_t *p, const char *what, const control_t *ctl) {
+  const int is_home = p->role == ROLE_HOME;
 
-  /* Wait for a calm moment, with a longer break now and then. If there never
-   * is one, go in anyway after this many looks. */
-  const int patience = (p->role == ROLE_HOME ? 60 : 80) - p->tries;
-  const int rc = worker_load(&p->worker, p->pid, p->role, ctl, patience);
+  if (p->loaded || p->pid <= 0 || p->left_alone || now_ms() < p->next_try)
+    return;
+  if (proc_is_stopped(p->pid)) {
+    p->next_try = now_ms() + 2000; /* the PS5 has put it on hold */
+    return;
+  }
+
+  note_on(p, what);
+  const int rc = worker_load(&p->worker, p->pid, p->role, ctl,
+                             is_home && p->looks < LOOKS_PICKY);
+  const int64_t now = now_ms();
   if (rc == LOAD_OK) {
     p->loaded = 1;
-    p->loaded_at = now_ms();
-    p->tries = 0;
+    p->loaded_at = now;
+    p->lived = 0;
+    p->ticks = 0;
+    p->looked_at = 0;
+    p->joins++;
+    p->looks = 0;
     p->fails = 0;
-  } else if (rc == LOAD_LATER) {
-    p->tries++;
-    p->next_try = now_ms() + (p->tries % 20 ? 100 : 2500);
-  } else {
-    p->fails++;
-    p->next_try = now_ms() + (p->fails < 3 ? 4000 : p->fails < 8 ? 15000 : 60000);
+    p->misses = 0;
+    return; /* check() takes the note away */
   }
+  note_off(p);
+
+  if (rc == LOAD_ON_HOLD) {
+    p->next_try = now + 2000;
+    return;
+  }
+  if (rc == LOAD_MISSING) {
+    p->misses++;
+    p->next_try = now + (p->misses < 3 ? 4000 : 15000);
+    if (!is_home && p->misses >= MISSES_GAME)
+      p->left_alone = 1;
+  } else {
+    p->looks++;
+    p->looked_at = now;
+    p->fails += rc == LOAD_FAILED;
+    if (!is_home) {
+      p->next_try = now + 10000;
+      p->left_alone = p->looks >= LOOKS_GAME;
+    } else if (p->looks < LOOKS_HOME) {
+      p->next_try = now + (rc == LOAD_FAILED ? 4000 : 1500);
+    } else {
+      p->looks = LOOKS_PICKY; /* after the break any good moment will do */
+      p->next_try = now + 60000;
+    }
+  }
+  if (p->left_alone)
+    say("%s: no luck, leaving it alone", p->name);
 }
 
 /* Once a second: show the worker we are alive and see how it is doing. */
 static void check(place_t *p) {
   if (!p->loaded)
     return;
+  if (p->noted && now_ms() - p->loaded_at > SAFE_MS) {
+    note_off(p);
+    if (p->role == ROLE_HOME)
+      snprintf(home_crashes, sizeof(home_crashes), "0");
+  }
   const uint32_t lit = p->status.lit;
   const int32_t last = p->status.last_set;
 
@@ -233,6 +339,10 @@ static void check(place_t *p) {
     say("%s: lost touch with the worker (errno %d)", p->name, errno);
     forget(p, p->pid, 25000); /* by then the old one has stopped by itself */
     return;
+  }
+  if (p->status.ticks != p->ticks) {
+    p->ticks = p->status.ticks;
+    p->lived = now_ms() - p->loaded_at;
   }
   if (p->status.state == WORKER_FINISHED) {
     say("%s: the worker has stopped, starting a new one", p->name);
@@ -256,10 +366,37 @@ static void show(const place_t *p, side_t *side, int wanted) {
     side->state = SIDE_OFF;
   else if (p->loaded)
     side->state = SIDE_ON;
-  else if (p->fails >= 2 || p->strikes >= STRIKES_MAX)
+  else if (p->left_alone || p->fails >= 2 || p->misses >= 3 || p->strikes >= STRIKES_MAX)
     side->state = SIDE_FAILED;
   else
     side->state = SIDE_STARTING;
+}
+
+/* If the PS5 crashed right after we joined something, do not do it again. */
+static void after_crash(void) {
+  char what[GAME_ID_SIZE] = "", name[GAME_NAME_SIZE];
+
+  if (note_from_crash(game.note, what, sizeof(what)) && strlen(what) >= 4) {
+    game_name(what, name, sizeof(name));
+    say("game: the PS5 crashed right after we joined %s, staying out of it", what);
+    notify("Your PS5 crashed right after %s joined %s, so it is left alone from now on",
+           TINT_NAME, name);
+    app_lock();
+    config_set_skip(&app.cfg, what, 1);
+    app_cfg_changed();
+    app_unlock();
+  }
+  if (note_from_crash(home.note, what, sizeof(what))) {
+    const int crashes = what[0] == '0' ? 1 : STRIKES_MAX;
+    say("home screen: the PS5 crashed right after we joined it (%d)", crashes);
+    if (crashes < STRIKES_MAX) {
+      snprintf(home_crashes, sizeof(home_crashes), "%d", crashes);
+    } else {
+      home.strikes = STRIKES_MAX; /* until Tint is loaded again */
+      notify("Your PS5 crashed twice right after %s joined the home screen, so %s stays out now",
+             TINT_NAME, TINT_NAME);
+    }
+  }
 }
 
 /* ------------------------------------------------------------ main loop */
@@ -350,14 +487,14 @@ static void run(void) {
         memcpy(old_name, app.game_name, sizeof(old_name));
         app_unlock();
         const int ended = follow(&game, open, SETTLE_GAME);
-        if (ended && game.strikes && strcmp(struck, old)) {
+        if (ended && game.strikes && game.strikes < STRIKE_SURE && strcmp(struck, old)) {
           snprintf(struck, sizeof(struck), "%s", old);
           game.strikes = 1; /* two in a row of the same game count */
         }
         if (ended && game.strikes >= STRIKES_MAX && old[0]) {
           /* This one does not like company. Stay out of it from now on. */
           say("game: staying out of %s", old);
-          notify("%s closed twice right after %s joined in, so it is left alone from now on",
+          notify("%s closed right after %s joined in, so it is left alone from now on",
                  old_name, TINT_NAME);
           app_lock();
           config_set_skip(&app.cfg, old, 1);
@@ -379,7 +516,10 @@ static void run(void) {
       announce();
     }
 
-    game_wanted = game.pid > 0 && cfg.games && !config_skips(&cfg, id);
+    const int wanted = game.pid > 0 && cfg.games && !config_skips(&cfg, id);
+    if (wanted && !game_wanted && game.left_alone)
+      try_again(&game, 300); /* you switched it off and on */
+    game_wanted = wanted;
 
     control_t for_home, for_game;
     make_control(&for_home, &cfg, ROLE_HOME, game.pid > 0, game_wanted);
@@ -388,12 +528,12 @@ static void run(void) {
     if (home.loaded)
       worker_send(&home.worker, &for_home);
     else if (cfg.on && home.strikes < STRIKES_MAX)
-      try_load(&home, &for_home);
+      try_load(&home, home_crashes, &for_home);
 
     if (game.loaded)
       worker_send(&game.worker, &for_game);
     else if (cfg.on && game_wanted)
-      try_load(&game, &for_game);
+      try_load(&game, id, &for_game);
 
     app_lock();
     show(&home, &app.home, cfg.on);
@@ -433,6 +573,8 @@ static void leave(void) {
       break;
     usleep(40 * 1000);
   }
+  note_off(&home);
+  note_off(&game);
 }
 
 int main(void) {
@@ -452,8 +594,10 @@ int main(void) {
 
   config_load(&app.cfg);
   app.cfg_version = 1;
+  after_crash();
   const int priority = 256;
-  sceUserServiceInitialize(&priority);
+  if (sceUserServiceInitialize)
+    sceUserServiceInitialize(&priority);
 
   if (http_start()) {
     say("page: could not start (errno %d)", errno);

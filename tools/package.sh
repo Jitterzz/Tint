@@ -39,7 +39,7 @@ jq -n --arg home "$home" --arg repo "$repo" --arg version "$version" \
       name: "Tint",
       filename: "tint.elf",
       url: "\($home)/releases/download/v\($version)/tint.elf",
-      description: "Change the light color of your controller, on the home screen and in games. Opens a page on port 8855.",
+      description: "Change the light color of your controller, on the home screen and in games. Firmware 1.00 to 14.42. Opens a page on port 8855.",
       version: "v\($version)",
       last_update: $date,
       category: "Utilities & Tools",

@@ -10,7 +10,11 @@
  *  - the thread is only borrowed at a calm moment, and only that thread is
  *    ever put back,
  *  - if our code goes wrong in there, the process carries on as if nothing
- *    happened.
+ *    happened,
+ *  - the code of the process is never read. From firmware 14.00 on the console
+ *    guards the code of PS5 games, and a payload that reads it with the
+ *    kernel's help resets the whole PS5. So nothing in Tint may ever read or
+ *    write another process anywhere but in the two pages it added itself.
  */
 #include "trace.h"
 
@@ -32,6 +36,7 @@
 #define FLAG_CARRY      0x001
 #define FLAG_TRAP       0x100
 #define FLAG_DIRECTION  0x400
+#define FLAGS_USER      0x254dd5 /* the ones a debugger may change */
 
 /* A function may keep things this far below its stack pointer (128 bytes),
  * and a little room to spare. */
@@ -173,14 +178,6 @@ int trace_read(trace_t *t, intptr_t at, void *data, size_t size) {
   return io.piod_len == size ? 0 : -1;
 }
 
-/* The code of the system libraries can be run but not read by everyone, and a
- * failed read can look like a good one. So this only counts for something
- * after it has found the `syscall` we know about. */
-static int is_syscall(pid_t pid, intptr_t at) {
-  uint8_t op[2] = {0};
-  return !kernel_proc_copyout(pid, at, op, sizeof(op)) && op[0] == 0x0f && op[1] == 0x05;
-}
-
 int trace_attach(trace_t *t, pid_t pid, intptr_t syscall_at) {
   memset(t, 0, sizeof(*t));
   t->pid = pid;
@@ -210,7 +207,6 @@ int trace_attach(trace_t *t, pid_t pid, intptr_t syscall_at) {
   if (!rc) {
     t->arrived = 1;
     t->thread = stopped_thread(pid);
-    t->readable = is_syscall(pid, syscall_at);
     if (pt(PT_GETREGS, pid, &t->saved, 0) == -1)
       rc = -1;
   }
@@ -225,44 +221,62 @@ int trace_attach(trace_t *t, pid_t pid, intptr_t syscall_at) {
 int trace_calm(const trace_t *t) {
   const struct reg *r = &t->saved;
   const int64_t away = (int64_t)r->r_rip - (int64_t)t->syscall_at;
-  const int in_system = away > -SYSTEM_SPAN && away < SYSTEM_SPAN;
-  int at_call, after_call;
+  const int failed = (r->r_rflags & FLAG_CARRY) != 0;
 
-  if (t->readable) {
-    at_call = is_syscall(t->pid, r->r_rip);
-    after_call = is_syscall(t->pid, r->r_rip - 2);
-  } else {
-    /* Every system call of the library has the same shape and alignment, so
-     * the address and the registers tell it too. */
-    at_call = in_system && (away & 15) == 0 && r->r_rax > 0 && r->r_rax < 1024 &&
-              r->r_r10 == r->r_rcx;
-    after_call = in_system && (away & 15) == 2;
+  if (away <= -SYSTEM_SPAN || away >= SYSTEM_SPAN)
+    return CALM_BUSY;
+
+  /* Every system call in the library looks the same and starts on a multiple
+   * of 16: mov rax, number; mov r10, rcx; syscall. We know the address of one
+   * of them, so the address and the registers tell enough. */
+  switch (away & 15) {
+  case 0:
+    /* About to make a system call again that our stop interrupted. */
+    if (r->r_rax > 0 && r->r_rax < 1024 && r->r_r10 == r->r_rcx)
+      return CALM_YES;
+    break;
+  case 2:
+    /* Just told that its wait was interrupted or over: the carry flag and one
+     * of these errors. */
+    if (failed && (r->r_rax == EINTR || r->r_rax == ETIMEDOUT || r->r_rax == EAGAIN))
+      return CALM_YES;
+    /* Just back from a call that went well. */
+    if (!failed && r->r_rax == 0)
+      return CALM_BUSY;
+    /* Anything else can also be the number of a call it is still in. On its
+     * way out of there the system writes over the registers we borrow. */
+    break;
   }
-
-  /* About to make a system call again that our stop interrupted. */
-  if (at_call)
-    return CALM_YES;
-  /* Just told that its wait was interrupted or over: carry flag plus one of
-   * these errors. Without that it may still be on its way out of the system,
-   * which would write over the registers we want to borrow. */
-  if (after_call)
-    return (r->r_rflags & FLAG_CARRY) &&
-                   (r->r_rax == EINTR || r->r_rax == ETIMEDOUT || r->r_rax == EAGAIN)
-               ? CALM_YES
-               : CALM_NO;
   /* In the middle of the system library it may hold a lock that starting a
    * thread needs too. */
-  return in_system ? CALM_NO : CALM_BUSY;
+  return CALM_NO;
+}
+
+/* Give the borrowed thread its registers back. */
+static int put_back(trace_t *t) {
+  struct reg now;
+
+  if (pt(PT_SETREGS, t->pid, &t->saved, 0) == -1) {
+    /* Refused when a flag that belongs to the system has changed since then.
+     * Keep those as they are now. Without this the thread would never go on. */
+    if (pt(PT_GETREGS, t->pid, &now, 0) == -1)
+      return -1;
+    t->saved.r_rflags = (now.r_rflags & ~(int64_t)FLAGS_USER) |
+                        (t->saved.r_rflags & (int64_t)FLAGS_USER);
+    t->saved.r_cs = now.r_cs;
+    t->saved.r_ss = now.r_ss;
+    if (pt(PT_SETREGS, t->pid, &t->saved, 0) == -1)
+      return -1;
+  }
+  t->dirty = 0;
+  return 0;
 }
 
 /* Put the thread back and let go. The process has to be standing still, with
  * the borrowed thread as the one that stopped it if we used that. */
 static int let_go(trace_t *t) {
-  if (t->dirty) {
-    if (pt(PT_SETREGS, t->pid, &t->saved, 0) == -1)
-      return -1;
-    t->dirty = 0;
-  }
+  if (t->dirty && put_back(t))
+    return -1;
   return pt(PT_DETACH, t->pid, NULL, 0) == -1 ? -1 : 0;
 }
 
