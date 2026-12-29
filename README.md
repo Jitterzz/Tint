@@ -25,7 +25,9 @@ Nothing on the PS5 is patched. The page is built in and loads nothing from the i
      ```
      https://github.com/Jitterzz/Tint/releases/latest/download/payload.json
      ```
-     You can also download `tint.elf` and use **Upload ELF Payload**. Add Tint to **Autoload** and your color is back after every jailbreak.
+     You can also download `tint.elf` from the [latest release](https://github.com/Jitterzz/Tint/releases/latest) and add it yourself: open Payload Manager's page on a computer or phone (`http://` + the address of your PS5 + `:8084`), go to **Get Payloads** and press the upload button at the top, the arrow pointing up. Then start Tint from the **Dashboard**.
+     Add Tint to **Autoload** and your color is back after every jailbreak.
+   - **[PS5Upload](https://github.com/phantomptr/ps5upload)**: download `tint.elf`, open **Payloads > Send payload**, choose the file and press **Send**. The note about a missing PS5Upload signature is normal. It shows for every payload that is not PS5Upload's own.
    - **Any ELF loader**: download `tint.elf` from the [latest release](https://github.com/Jitterzz/Tint/releases/latest) and send it to the PS5, port 9021.
      ```
      nc -N 192.168.1.24 9021 < tint.elf
