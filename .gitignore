@@ -1,0 +1,6 @@
+/build/
+/dist/
+/tint.elf
+.DS_Store
+.impeccable/
+.playwright-cli/

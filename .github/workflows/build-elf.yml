@@ -1,0 +1,65 @@
+name: Build ELF
+
+# Builds tint.elf on every push. When the version in src/util.h has no release
+# yet, a push to main also publishes one.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-elf-${{ github.ref }}
+
+env:
+  # A version of the PS5 Payload SDK that knows firmware 14.42.
+  SDK_COMMIT: ca939c8d983adfce23df9d58d803695452424e3b
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install the compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18
+
+      - name: Build the PS5 Payload SDK
+        run: |
+          git init -q "$RUNNER_TEMP/sdk-source"
+          cd "$RUNNER_TEMP/sdk-source"
+          git fetch -q --depth 1 https://github.com/ps5-payload-dev/sdk.git "$SDK_COMMIT"
+          git checkout -q FETCH_HEAD
+          make DESTDIR="$RUNNER_TEMP/sdk" install
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/sdk" >> "$GITHUB_ENV"
+
+      - name: Build Tint
+        run: make
+
+      - name: Put the release together
+        run: tools/package.sh "$GITHUB_REPOSITORY"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tint
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat build/version)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version is already out, nothing to publish"
+            exit 0
+          fi
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" \
+            --title "Tint $version" --notes-file build/notes.md

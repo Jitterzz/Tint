@@ -1,0 +1,28 @@
+name: Something does not work
+description: The light does not change, or something else went wrong
+body:
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware of your PS5
+      placeholder: "14.42"
+    validations:
+      required: true
+  - type: input
+    id: loader
+    attributes:
+      label: What you loaded before Tint
+      description: Your jailbreak, HEN and other payloads
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: If it was in a game, say which one
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: "On the Tint page, tap Show log, then Copy log. It is also on the PS5: /data/tint/log.txt"
+      render: text

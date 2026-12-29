@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1b21">
+<title>Tint</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+/* Tint: the page is the wall behind your controller, lit by the color you
+   pick. Written for the browser of the PS5 too, which is a few years old. */
+@font-face {
+  font-family: Rubik;
+  src: url(/font.woff2) format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+:root {
+  --t: 122, 60, 255;             /* the picked color, tints the page */
+  --ink: #f6f3ee;
+  --soft: #c9c4cb;
+  --wall: #1d1b21;
+  --fill: rgba(255, 255, 255, .1);
+  --fill-hover: rgba(255, 255, 255, .17);
+  --edge: rgba(255, 255, 255, .2);
+  --paper: #f6f3ee;
+  --on-paper: #1d1b21;
+  --round: 14px;
+}
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html {
+  background: var(--wall);
+  color: var(--ink);
+  font: 400 16px/1.45 Rubik, system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: rgba(255, 255, 255, .3) transparent;
+}
+body {
+  min-height: 100vh;
+  background: linear-gradient(rgba(var(--t), .17), rgba(var(--t), .09) 60%, rgba(var(--t), .13));
+}
+::selection { background: var(--paper); color: var(--on-paper); }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .25); border-radius: 5px; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+h1, h2 { text-wrap: balance; }
+[hidden] { display: none !important; }
+
+:focus { outline: 3px solid var(--ink); outline-offset: 3px; }
+.touch :focus { outline: none; }
+
+.page { position: relative; overflow: hidden; padding: 0 20px 40px; padding: 0 20px calc(40px + env(safe-area-inset-bottom)); }
+.left, .right { max-width: 440px; margin: 0 auto; }
+.right { position: relative; z-index: 1; }
+
+/* ---------------------------------------------------------- top + stage */
+.top, .status, .who, .stage svg { position: relative; z-index: 1; }
+.top { display: flex; align-items: center; padding: 18px 0 0; }
+.name { flex: 1; }
+h1 { font-size: 30px; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+.status { min-height: 24px; margin-top: 6px; color: var(--ink); }
+.status.bad { font-weight: 500; }
+
+.stage { position: relative; height: 212px; }
+/* The light goes well past the drawing, up behind the title and down behind
+   the first controls, and is gone before its box ends. */
+.stage .light {
+  position: absolute; left: -60%; right: -60%; top: -110px; bottom: -120px; pointer-events: none;
+  background:
+    radial-gradient(closest-side, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 46%),
+    radial-gradient(closest-side, rgba(var(--t), .95), rgba(var(--t), .5) 36%, rgba(var(--t), .19) 60%, rgba(var(--t), .05) 82%, rgba(var(--t), 0));
+}
+.stage svg { display: block; width: 300px; height: 201px; margin: 0 auto; }
+.glow { stroke: rgb(var(--t)); }
+.core { stroke: #fff; }
+
+/* ------------------------------------------------------------- controls */
+section { margin-top: 26px; }
+.stage + section { margin-top: 0; }
+h2 { font-size: 17px; font-weight: 500; margin-bottom: 10px; }
+h2 output { float: right; font-weight: 400; color: var(--soft); font-feature-settings: "tnum"; }
+
+.who { display: flex; background: rgba(0, 0, 0, .3); border-radius: var(--round); padding: 4px; }
+.who button { flex: 1; height: 44px; border-radius: 10px; color: var(--ink); }
+.who button:first-child { flex: none; padding: 0 16px; white-space: nowrap; }
+.who button:hover { background: var(--fill); }
+.who [aria-pressed=true], .who [aria-pressed=true]:hover { background: var(--paper); color: var(--on-paper); font-weight: 500; }
+
+.effects { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-gap: 8px; }
+.effects button { display: flex; flex-direction: column; justify-content: center; align-items: stretch; height: 68px; padding: 0 12px; border-radius: var(--round); background: var(--fill); text-align: left; }
+.effects button:hover { background: var(--fill-hover); }
+.effects span { display: block; margin-top: 7px; line-height: 1.3; }
+.effects i { display: block; position: relative; height: 8px; border-radius: 4px; background-color: rgba(0, 0, 0, .5); }
+.effects b { position: absolute; top: -3px; left: 0; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--on-paper); visibility: hidden; }
+.effects [aria-pressed=true], .effects [aria-pressed=true]:hover { background: var(--paper); color: var(--on-paper); font-weight: 500; }
+.effects [aria-pressed=true] i { background-color: #2a272e; }
+.effects [aria-pressed=true] b { visibility: visible; }
+.effects button:first-child b { visibility: hidden; }
+
+.head { display: flex; align-items: center; margin-bottom: 14px; }
+.head h2 { flex: 1; margin: 0; }
+.color { display: grid; grid-template-columns: 1fr; grid-gap: 18px; justify-items: center; }
+.wheel {
+  position: relative; width: 240px; height: 240px; border-radius: 50%; touch-action: none; cursor: crosshair;
+  background:
+    radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0) 96%),
+    conic-gradient(from 90deg, #f00, #f0f, #00f, #0ff, #0f0, #ff0, #f00);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+.wheel em {
+  position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
+  border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); pointer-events: none;
+}
+.stops { display: flex; align-items: center; justify-content: center; width: 100%; }
+.stops button { flex: none; width: 44px; height: 44px; margin: 0 5px; border-radius: 50%; border: 3px solid transparent; background-clip: padding-box; }
+.stops .stop[aria-pressed=true] { border-color: var(--ink); }
+.stops .plain { background: var(--fill); }
+.stops .plain:hover { background-color: var(--fill-hover); }
+.stops svg { display: block; margin: auto; width: 20px; height: 20px; }
+.hex { width: 112px; height: 44px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(0, 0, 0, .25); text-align: center; text-transform: uppercase; caret-color: var(--ink); font-feature-settings: "tnum"; }
+.hex.bad { border-color: #ffb4a8; }
+.swatches { display: grid; width: 100%; grid-template-columns: repeat(6, 1fr); grid-gap: 8px; }
+.swatches button { height: 44px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.swatches button:hover { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .65); }
+
+input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; background: none; cursor: pointer; touch-action: pan-y; }
+input[type=range]::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, rgb(var(--t)), rgb(var(--t))) 0 / var(--p, 50%) 100% no-repeat rgba(0, 0, 0, .38); }
+input[type=range]::-moz-range-track { height: 12px; border-radius: 6px; background: rgba(0, 0, 0, .38); }
+input[type=range]::-moz-range-progress { height: 12px; border-radius: 6px; background: rgb(var(--t)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -9px; border-radius: 50%; background: var(--paper); box-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
+input[type=range]::-moz-range-thumb { width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--paper); box-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
+
+.switch { flex: none; position: relative; width: 58px; height: 34px; border-radius: 17px; background: rgba(0, 0, 0, .42); box-shadow: inset 0 0 0 1px var(--edge); transition: background .2s; }
+.switch::after { content: ""; position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); transition: transform .22s cubic-bezier(.2, .8, .2, 1), background .2s; }
+.switch[aria-checked=true] { background: var(--paper); }
+.switch[aria-checked=true]::after { transform: translateX(24px); background: var(--on-paper); }
+
+.rows > div { display: flex; align-items: center; padding: 14px 0; }
+.rows > div + div { border-top: 1px solid rgba(255, 255, 255, .14); }
+.rows p { flex: 1; padding-right: 18px; min-width: 0; }
+.rows p strong { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.rows p small { display: block; margin-top: 2px; font-size: 14px; color: var(--soft); }
+.btn { flex: none; min-width: 96px; height: 44px; padding: 0 16px; border-radius: 12px; background: var(--fill); }
+.btn:hover { background: var(--fill-hover); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.sure { background: var(--paper); color: var(--on-paper); font-weight: 500; }
+
+pre { max-height: 260px; margin: 0 0 12px; padding: 14px; overflow: auto; border-radius: 12px; background: rgba(0, 0, 0, .35); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.about { margin-top: 18px; font-size: 14px; color: var(--soft); }
+
+.off .stage .light { opacity: .12; }
+.off .glow, .off .core { opacity: .15; }
+.ended { padding: 18vh 0 0; }
+.ended h1 { margin-bottom: 12px; }
+
+/* ------------------------------------------------ computer and the TV */
+@media (min-width: 900px) {
+  .page { display: grid; overflow: visible; max-width: 1120px; margin: 0 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-column-gap: 88px; padding: 0 48px 48px; align-items: start; }
+  .left, .right { max-width: none; width: 100%; }
+  .left { position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center; height: 100vh; max-height: 860px; }
+  .top { padding: 0; }
+  .stage { height: 380px; margin: 14px 0; }
+  .stage .light { left: -28%; right: -28%; top: -190px; bottom: -190px; }
+  .who button:first-child { flex: 1.6; }
+  .stage svg { width: 100%; height: 100%; }
+  .right { padding-top: 48px; }
+  .right > section:first-child { margin-top: 0; }
+  .color { grid-template-columns: 240px minmax(0, 1fr); grid-column-gap: 28px; align-items: center; }
+  .wheel { grid-row: 1 / 3; }
+  .stops { justify-content: flex-start; align-self: end; }
+  .stops button:first-child { margin-left: 0; }
+  .swatches { grid-template-columns: repeat(4, 1fr); align-self: start; }
+}
+@media (min-width: 1600px) {
+  html { font-size: 20px; }
+  .page { max-width: 1600px; grid-column-gap: 120px; padding: 0 80px 80px; }
+  .left { max-height: 1080px; }
+  h1 { font-size: 44px; }
+  h2 { font-size: 22px; }
+  .rows p small, .about { font-size: 17px; }
+  .stage { height: 520px; margin: 24px 0; }
+  .who button, .stops button, .swatches button, .hex, .btn { height: 56px; }
+  .stops button { width: 56px; }
+  .hex { width: 140px; }
+  .effects button { height: 88px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<main class="page" id="page">
+  <div class="left">
+    <header class="top">
+      <div class="name"><h1>Tint</h1></div>
+      <button class="switch" id="on" role="switch" aria-checked="true" aria-label="Light on"></button>
+    </header>
+    <p class="status" id="status" role="status">Connecting to your PS5…</p>
+    <div class="stage" id="stage" aria-hidden="true">
+      <div class="light" id="light"></div>
+      <svg viewBox="0 0 400 268" fill="none">
+        <defs>
+          <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#34313a"/><stop offset="1" stop-color="#17151a"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#shell)" d="M92 66c13-17 42-24 66-20 12 2 72 2 84 0 24-4 53 3 66 20 27 37 50 99 56 143 5 37-26 48-47 27-17-17-31-41-55-47-20-5-104-5-124 0-24 6-38 30-55 47-21 21-52 10-47-27 6-44 29-106 56-143z"/>
+        <path d="M94 68c13-16 41-22 64-18 12 2 72 2 84 0 23-4 51 2 64 18" class="glow" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>
+        <path fill="#121014" d="M154 58h92c6 0 10 5 9 11l-9 47c-1 6-6 10-12 10h-68c-6 0-11-4-12-10l-9-47c-1-6 3-11 9-11z"/>
+        <g id="bar" stroke-linecap="round">
+          <path class="glow" stroke-opacity=".28" stroke-width="22" d="M139 62l11 57c2 10 9 16 19 16h62c10 0 17-6 19-16l11-57"/>
+          <path class="glow" stroke-opacity=".55" stroke-width="12" d="M139 62l11 57c2 10 9 16 19 16h62c10 0 17-6 19-16l11-57"/>
+          <path class="glow" stroke-width="6" d="M139 62l11 57c2 10 9 16 19 16h62c10 0 17-6 19-16l11-57"/>
+          <path class="core" stroke-opacity=".75" stroke-width="2" d="M139 62l11 57c2 10 9 16 19 16h62c10 0 17-6 19-16l11-57"/>
+        </g>
+        <g fill="#121014">
+          <circle cx="148" cy="172" r="23"/><circle cx="252" cy="172" r="23"/>
+          <path d="M89 98h16v14h14v16h-14v14H89v-14H75v-16h14z"/>
+          <circle cx="303" cy="101" r="9"/><circle cx="303" cy="139" r="9"/>
+          <circle cx="284" cy="120" r="9"/><circle cx="322" cy="120" r="9"/>
+        </g>
+        <g fill="#3b3741"><circle cx="148" cy="170" r="15"/><circle cx="252" cy="170" r="15"/></g>
+      </svg>
+    </div>
+    <section>
+      <div class="who" id="who" role="group" aria-label="Which controller"></div>
+    </section>
+  </div>
+
+  <div class="right">
+    <section id="color-box">
+      <div class="head">
+        <h2 id="color-title">Color</h2>
+        <input class="hex" id="hex" type="text" maxlength="7" autocomplete="off" spellcheck="false" aria-label="Color code">
+      </div>
+      <div class="color">
+        <div class="wheel" id="wheel" aria-hidden="true"><em id="knob"></em></div>
+        <div class="stops" id="stops"></div>
+        <div class="swatches" id="swatches"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 id="fx-title">Effect</h2>
+      <div class="effects" id="effects" role="group" aria-labelledby="fx-title"></div>
+    </section>
+
+    <section>
+      <h2><label for="bright">Brightness</label><output id="bright-out">100%</output></h2>
+      <input type="range" id="bright" min="5" max="100" step="5">
+    </section>
+
+    <section id="speed-box">
+      <h2><label for="speed">Speed</label><output id="speed-out"></output></h2>
+      <input type="range" id="speed" min="0" max="100" step="5">
+    </section>
+
+    <section class="rows">
+      <h2>In games</h2>
+      <div>
+        <p><strong id="games-name">Keep my color in games</strong><small>Turn it off and every game uses its own light.</small></p>
+        <button class="switch" id="games" role="switch" aria-labelledby="games-name"></button>
+      </div>
+      <div id="game-row" hidden>
+        <p><strong id="game-name"></strong><small id="game-note"></small></p>
+        <button class="switch" id="game" role="switch" aria-labelledby="game-name"></button>
+      </div>
+    </section>
+
+    <section class="rows">
+      <h2>This payload</h2>
+      <div>
+        <p><strong>Icon on the PS5 home screen</strong><small id="tile-note">Opens this page on the TV.</small></p>
+        <button class="btn" id="tile">Add</button>
+      </div>
+      <div>
+        <p><strong>Something not working?</strong><small>The log says what the PS5 answered.</small></p>
+        <button class="btn" id="log">Show log</button>
+      </div>
+      <div id="log-box" hidden style="display:block">
+        <pre id="log-text" tabindex="0"></pre>
+        <button class="btn" id="copy">Copy log</button>
+      </div>
+      <div>
+        <p><strong>Stop Tint</strong><small>Your controller goes back to its normal color.</small></p>
+        <button class="btn" id="stop">Stop</button>
+      </div>
+      <p class="about" id="about"></p>
+    </section>
+  </div>
+</main>
+
+<main class="page ended" id="ended" hidden>
+  <div>
+    <h1>Tint is off</h1>
+    <p>Your controller is back to its normal color. Load tint.elf again whenever you want it back.</p>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var EFFECTS = [
+    ["solid", "Solid"], ["breathe", "Breathe"], ["fade", "Fade"],
+    ["rainbow", "Rainbow"], ["heartbeat", "Heartbeat"], ["candle", "Candle"]
+  ];
+  /* Slowest and fastest cycle of each effect, in ms. */
+  var RANGE = { breathe: [9000, 1600], fade: [16000, 2000], rainbow: [24000, 2400], heartbeat: [2400, 900] };
+  var SWATCHES = [
+    ["ff1414", "Red"], ["ff6400", "Orange"], ["ffb400", "Amber"], ["b4ff00", "Lime"], ["00e650", "Green"], ["00ffc3", "Mint"],
+    ["00b9ff", "Sky"], ["1450ff", "Blue"], ["7a3cff", "Violet"], ["dc28ff", "Purple"], ["ff2d87", "Pink"], ["ffffff", "White"]
+  ];
+
+  function $(id) { return document.getElementById(id); }
+  var root = document.documentElement, S = null, who = "all", stop = 0;
+  var editedAt = 0, changes = 0, reachable = true, ended = false, hue = 260, sat = .76;
+  var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ----------------------------------------------------------- colors */
+  function rgbOf(hex) { var n = parseInt(hex, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function hexOf(c) { return ((1 << 24) + (Math.round(c[0]) << 16) + (Math.round(c[1]) << 8) + Math.round(c[2])).toString(16).slice(1); }
+  function fromHsv(h, s) {
+    function f(n) { var k = (n + h / 60) % 6; return 255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))); }
+    return [f(5), f(3), f(1)];
+  }
+  function toHsv(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, m = Math.max(r, g, b), d = m - Math.min(r, g, b), h = 0;
+    if (d) h = m === r ? ((g - b) / d + 6) % 6 : m === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, m ? d / m : 0, m];
+  }
+
+  /* The effects the PS5 plays, close enough for the drawing and the little
+     strips. x is the place in the cycle, 0 to 1. Gives a color and how lit
+     it is. */
+  function smooth(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+  function thump(x, from, len) {
+    x = (x - from) / len;
+    return x < 0 || x >= 1 ? 0 : smooth(x < 1 / 3 ? x * 3 : (1 - x) * 1.5);
+  }
+  function noise(k) { var v = Math.sin(k * 127.1) * 43758.5453; return v - Math.floor(v); }
+  function frame(pad, x) {
+    var c = rgbOf(pad.colors[0]), l = 1, n, i, t, d;
+    if (pad.mode === "breathe") {
+      l = smooth(x < .5 ? x * 2 : 2 - x * 2);
+      l = .04 + .96 * l * l;
+    } else if (pad.mode === "fade" && pad.colors.length > 1) {
+      n = pad.colors.length; i = Math.min(n - 1, Math.floor(x * n)); t = smooth(x * n - i);
+      c = rgbOf(pad.colors[i]); d = rgbOf(pad.colors[(i + 1) % n]);
+      c = [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t];
+    } else if (pad.mode === "rainbow") {
+      c = fromHsv(x * 360, 1);
+    } else if (pad.mode === "heartbeat") {
+      l = .09 + .91 * Math.max(thump(x, .04, .235), .68 * thump(x, .283, .293));
+    } else if (pad.mode === "candle") {
+      i = Math.floor(x * 12); t = x * 12 - i;
+      l = .41 + .59 * (noise(i) * (1 - t) + noise((i + 1) % 12) * t);
+    }
+    return { c: c, l: Math.pow(l, .5) };
+  }
+  function cycle(pad) { return pad.mode === "candle" ? 1440 : pad.period; }
+
+  /* ------------------------------------------------------------ talking */
+  var queue = {}, sending = false; /* the newest unsent light of each controller */
+  function waiting() { if (queue.all) return "all"; for (var k in queue) return k; return ""; }
+  function call(path, body, done) {
+    var x = new XMLHttpRequest();
+    x.open(body === null ? "GET" : "POST", path);
+    x.timeout = 6000;
+    if (body !== null) { x.setRequestHeader("X-Tint", "1"); x.setRequestHeader("Content-Type", "text/plain"); }
+    x.onload = function () { done(x.status === 200 ? x.responseText : null); };
+    x.onerror = x.ontimeout = function () { done(null); };
+    x.send(body);
+  }
+  function take(text) {
+    var next = null;
+    try { next = text && JSON.parse(text); } catch (e) { next = null; }
+    if (ended) return;
+    reachable = !!next;
+    if (next) {
+      /* While you are still picking, your finger knows better than the PS5. */
+      if (S && (sending || waiting())) { next.pads = S.pads; next.same = S.same; }
+      S = next;
+    }
+    draw();
+  }
+  function post(path, body) { changes++; call(path, body, take); }
+  function pump() {
+    var k = waiting(), body = queue[k];
+    if (sending || !k) return;
+    delete queue[k];
+    sending = true;
+    call("/api/look", body, function (t) {
+      setTimeout(function () { sending = false; pump(); }, 60);
+      take(t);
+    });
+  }
+  /* While all controllers are alike, each of them shows the first one's light. */
+  function pad() { return S.pads[who === "all" || S.same ? 0 : who - 1]; }
+  /* Call before changing anything: from here on this controller is its own. */
+  function own() {
+    var i;
+    if (who !== "all" && S.same) {
+      for (i = 1; i < S.pads.length; i++) S.pads[i] = JSON.parse(JSON.stringify(S.pads[0]));
+      S.same = false;
+    }
+    return pad();
+  }
+  function edited() {
+    var p = pad();
+    editedAt = Date.now();
+    changes++;
+    if (who === "all") { S.same = true; queue = {}; }
+    queue[who] = "who=" + who + "&mode=" + p.mode + "&period=" + p.period + "&bright=" + p.bright + "&colors=" + p.colors.join(",");
+    pump();
+    draw();
+  }
+
+  /* ------------------------------------------------------------ drawing */
+  function make(tag, attrs, parent, text) {
+    var e = document.createElement(tag), k;
+    for (k in attrs) e.setAttribute(k, attrs[k]);
+    if (text) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  }
+  function check(e, yes) { e.setAttribute("aria-checked", yes ? "true" : "false"); }
+  function press(e, yes) { e.setAttribute("aria-pressed", yes ? "true" : "false"); }
+
+  ["all", 1, 2, 3, 4].forEach(function (w) {
+    var b = make("button", { "aria-label": w === "all" ? "All controllers" : "Controller " + w }, $("who"), w === "all" ? "All controllers" : String(w));
+    b.who = w;
+    b.onclick = function () {
+      if (!S) return;
+      who = w;
+      stop = 0;
+      aim();
+      draw();
+    };
+  });
+  EFFECTS.forEach(function (fx) {
+    var b = make("button", {}, $("effects")), i = make("i", {}, b);
+    b.dot = make("b", {}, i);
+    b.strip = i;
+    b.fx = fx[0];
+    make("span", {}, b, fx[1]);
+    b.onclick = function () {
+      if (!S) return;
+      setMode(fx[0]);
+      stop = 0;
+      aim();
+      edited();
+    };
+  });
+  SWATCHES.forEach(function (s) {
+    var b = make("button", { "aria-label": s[1], title: s[1], style: "background:#" + s[0] }, $("swatches"));
+    b.onclick = function () { if (S) setColor(s[0]); };
+  });
+
+  function partner(hex) {
+    var h = toHsv(rgbOf(hex));
+    return hexOf(fromHsv((h[0] + 150) % 360, Math.max(h[1], .8)));
+  }
+  function setMode(mode) {
+    var p = own(), r = RANGE[mode];
+    p.mode = mode;
+    if (mode === "fade" && p.colors.length < 2) p.colors.push(partner(p.colors[0]));
+    if (r) p.period = Math.max(r[1], Math.min(r[0], p.period));
+    return p;
+  }
+  /* Picking a color is the way out of the rainbow. */
+  function putColor(hex) {
+    var p = own();
+    if (p.mode === "rainbow") p.mode = "solid";
+    p.colors[stop] = hex;
+  }
+  function setColor(hex) { putColor(hex); aim(); edited(); }
+  /* Put the knob on the color being edited. */
+  function aim() {
+    var h = toHsv(rgbOf(pad().colors[stop] || "ffffff"));
+    if (h[1] > .01) hue = h[0];
+    sat = h[1];
+  }
+
+  function stopsRow(p) {
+    var box = $("stops"), many = p.mode === "fade", list = many ? p.colors : p.colors.slice(0, 1), b;
+    var key = JSON.stringify([list, many, stop]);
+    if (box.key === key) return;
+    box.key = key;
+    box.innerHTML = "";
+    list.forEach(function (c, n) {
+      b = make("button", { "class": "stop", "aria-label": "Color " + (n + 1), style: "background-color:#" + c }, box);
+      press(b, n === stop);
+      b.onclick = function () { stop = n; aim(); draw(); };
+    });
+    if (list.length < 4) {
+      b = make("button", { "class": "plain", "aria-label": "Fade to another color", title: "Fade to another color" }, box);
+      b.innerHTML = '<svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>';
+      b.onclick = function () {
+        var q;
+        if (many) {
+          q = own();
+          q.colors.push(hexOf(fromHsv((hue + 90) % 360, 1)));
+          stop = q.colors.length - 1;
+        } else {
+          setMode("fade");
+          stop = 1;
+        }
+        aim();
+        edited();
+      };
+    }
+    if (many) {
+      b = make("button", { "class": "plain", "aria-label": "Remove this color", title: "Remove this color" }, box);
+      b.innerHTML = '<svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 10h12"/></svg>';
+      b.onclick = function () {
+        var q = own();
+        q.colors.splice(stop, 1);
+        if (q.colors.length < 2) q.mode = "solid";
+        stop = 0;
+        aim();
+        edited();
+      };
+    }
+  }
+
+  function strip(p) {
+    var out = [], i, f;
+    for (i = 0; i <= 24; i++) {
+      f = frame(p, i / 24 >= 1 ? .9999 : i / 24);
+      out.push("rgba(" + f.c.map(Math.round).join(",") + "," + f.l.toFixed(2) + ")");
+    }
+    return "linear-gradient(90deg," + out.join(",") + ")";
+  }
+
+  function plural(n) { return n === 1 ? "1 controller" : n + " controllers"; }
+  function statusText() {
+    var lit = Math.max(S.home.lit, S.game.lit);
+    if (!S.on) return "Off. The PS5 picks the color.";
+    if (S.game.id && (S.game.skip || !S.games)) return (S.game.name || S.game.id) + " is using its own light";
+    if (S.home.state === "failed" && !lit) return "Couldn’t get to the controller. The log below says why.";
+    if (S.home.state === "starting" && !lit) return "Getting to your controller…";
+    if (!lit) return "Turn on your controller";
+    return "Lighting " + plural(lit) + (S.game.lit && S.game.name ? " in " + S.game.name : "");
+  }
+  function gameNote(g) {
+    if (!S.games || !S.on) return "Uses its own light.";
+    if (g.skip) return "Left alone. It uses its own light.";
+    if (g.state === "on") return g.lit ? "Showing your color." : "Waiting for it to use the controller.";
+    if (g.state === "failed") return "Couldn’t join this game. Trying again.";
+    return "Joins in once the game has loaded.";
+  }
+
+  function draw() {
+    var p, c, r, kids, i, copy;
+    if (ended) return;
+    $("status").className = reachable ? "status" : "status bad";
+    if (!S) {
+      if (!reachable) $("status").textContent = "Can’t reach the PS5. Is Tint still running?";
+      return;
+    }
+    p = pad();
+    c = p.mode === "rainbow" ? [178, 172, 186] : rgbOf(p.colors[0]);
+    root.style.setProperty("--t", c.join(", "));
+    $("page").className = S.on ? "page" : "page off";
+    $("status").textContent = reachable ? statusText() : "Can’t reach the PS5. Is Tint still running?";
+    check($("on"), S.on);
+
+    kids = $("who").children;
+    for (i = 0; i < kids.length; i++) press(kids[i], kids[i].who === who);
+    kids = $("effects").children;
+    for (i = 0; i < kids.length; i++) {
+      press(kids[i], kids[i].fx === p.mode);
+      copy = { mode: kids[i].fx, colors: p.colors.slice() };
+      if (copy.mode === "fade" && copy.colors.length < 2) copy.colors.push(partner(copy.colors[0]));
+      kids[i].strip.style.backgroundImage = strip(copy);
+    }
+
+    if (stop >= p.colors.length || p.mode !== "fade") stop = 0;
+    $("color-title").textContent = p.mode === "fade" ? "Colors" : "Color";
+    var a = hue * Math.PI / 180, d = sat * 101;
+    $("knob").style.transform = "translate(" + (Math.cos(a) * d).toFixed(1) + "px," + (-Math.sin(a) * d).toFixed(1) + "px)";
+    $("knob").style.background = "#" + p.colors[stop];
+    if (document.activeElement !== $("hex")) { $("hex").value = "#" + p.colors[stop]; $("hex").className = "hex"; }
+    stopsRow(p);
+
+    $("bright").value = p.bright;
+    $("bright").style.setProperty("--p", fillOf(p.bright, 5, 100));
+    $("bright-out").textContent = p.bright + "%";
+    r = RANGE[p.mode];
+    $("speed-box").hidden = !r;
+    if (r) {
+      i = Math.round(100 * Math.log(p.period / r[0]) / Math.log(r[1] / r[0]));
+      i = Math.max(0, Math.min(100, i));
+      if (document.activeElement !== $("speed") || Date.now() - editedAt > 1500) $("speed").value = i;
+      $("speed").style.setProperty("--p", fillOf(+$("speed").value, 0, 100));
+      $("speed-out").textContent = (p.period / 1000).toFixed(1) + " s";
+    }
+
+    check($("games"), S.games);
+    $("game-row").hidden = !S.game.id;
+    if (S.game.id) {
+      $("game-name").textContent = S.game.name || S.game.id;
+      $("game-note").textContent = gameNote(S.game);
+      check($("game"), S.games && !S.game.skip);
+      $("game").disabled = !S.games;
+    }
+
+    $("tile").disabled = S.tile === "working";
+    $("tile").textContent = S.tile === "working" ? "Working…" : S.tileThere ? "Remove" : "Add";
+    $("tile-note").textContent = S.tile === "failed" ? "The PS5 didn’t accept it. The log says why." : "Opens this page on the TV.";
+    $("about").textContent = "Tint " + S.version + " on firmware " + S.fw + (S.ip ? ", at " + S.ip + ":" + S.port : "");
+  }
+  /* The colored part of a slider ends under the middle of its thumb. */
+  function fillOf(v, min, max) { var f = (v - min) / (max - min); return "calc(" + (f * 100).toFixed(1) + "% + " + (15 - f * 30).toFixed(1) + "px)"; }
+
+  /* The light on the wall, moving like the real one. */
+  function animate() {
+    var p, x, f, kids, i, dim;
+    if (S && !ended && !document.hidden) {
+      p = pad();
+      x = Date.now() % cycle(p) / cycle(p);
+      f = still ? { c: rgbOf(p.colors[0]), l: 1 } : frame(p, x);
+      dim = S.on ? (.3 + .7 * p.bright / 100) * f.l : 0;
+      $("stage").style.setProperty("--t", f.c.map(Math.round).join(", "));
+      $("light").style.opacity = S.on ? dim.toFixed(3) : "";
+      $("bar").style.opacity = S.on ? (.12 + .88 * dim).toFixed(3) : "";
+      kids = $("effects").children;
+      for (i = 0; i < kids.length; i++)
+        if (kids[i].fx === p.mode) kids[i].dot.style.left = (x * 100).toFixed(1) + "%";
+    }
+  }
+  setInterval(animate, 50);
+
+  /* ------------------------------------------------------------ touching */
+  var wheel = $("wheel"), held = false;
+  function spin(e) {
+    var b = wheel.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = b.top + b.height / 2 - e.clientY;
+    var a = Math.atan2(y, x) * 180 / Math.PI, d = Math.min(1, Math.sqrt(x * x + y * y) / (b.width / 2 - 20));
+    hue = (a + 360) % 360;
+    sat = d < .07 ? 0 : d;
+    putColor(hexOf(fromHsv(hue, sat)));
+    edited();
+  }
+  wheel.addEventListener("pointerdown", function (e) {
+    if (!S) return;
+    held = true;
+    if (wheel.setPointerCapture) wheel.setPointerCapture(e.pointerId);
+    $("hex").blur();
+    spin(e);
+    e.preventDefault();
+  });
+  wheel.addEventListener("pointermove", function (e) { if (held) spin(e); });
+  ["pointerup", "pointercancel"].forEach(function (n) { wheel.addEventListener(n, function () { held = false; }); });
+
+  $("hex").oninput = function () {
+    var m = /^#?([0-9a-f]{6})$/i.exec(this.value.trim());
+    this.className = m || this.value.length < 7 ? "hex" : "hex bad";
+    if (m && S) setColor(m[1].toLowerCase());
+  };
+  $("hex").onfocus = function () { this.select(); };
+  $("hex").onblur = function () { draw(); };
+  $("bright").oninput = function () { if (S) { own().bright = +this.value; edited(); } };
+  $("speed").oninput = function () {
+    var r = S && RANGE[pad().mode];
+    if (!r) return;
+    own().period = Math.round(r[0] * Math.pow(r[1] / r[0], this.value / 100) / 50) * 50;
+    edited();
+  };
+  $("on").onclick = function () { if (S) { S.on = !S.on; draw(); post("/api/set", "on=" + (S.on ? 1 : 0)); } };
+  $("games").onclick = function () { if (S) { S.games = !S.games; draw(); post("/api/set", "games=" + (S.games ? 1 : 0)); } };
+  $("game").onclick = function () { S.game.skip = !S.game.skip; draw(); post("/api/game", "id=" + S.game.id + "&use=" + (S.game.skip ? 0 : 1)); };
+  $("tile").onclick = function () { if (S) { S.tile = "working"; draw(); post("/api/tile", "add=" + (S.tileThere ? 0 : 1)); } };
+
+  $("log").onclick = function () {
+    var box = $("log-box");
+    if (!box.hidden) { box.hidden = true; $("log").textContent = "Show log"; return; }
+    call("/api/log", null, function (t) {
+      $("log-text").textContent = t || "Can’t reach the PS5.";
+      box.hidden = false;
+      $("log").textContent = "Hide log";
+    });
+  };
+  $("copy").onclick = function () {
+    var area = make("textarea", { style: "position:fixed;top:0;left:0;opacity:0" }, document.body), ok = false;
+    area.value = $("log-text").textContent;
+    area.focus();
+    area.select();
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    area.parentNode.removeChild(area);
+    $("copy").textContent = ok ? "Copied" : "Select it by hand";
+    setTimeout(function () { $("copy").textContent = "Copy log"; }, 2000);
+  };
+
+  var sure = 0;
+  $("stop").onclick = function () {
+    var b = $("stop");
+    if (Date.now() - sure > 4000) {
+      sure = Date.now();
+      b.textContent = "Tap to confirm";
+      b.className = "btn sure";
+      setTimeout(function () { b.textContent = "Stop"; b.className = "btn"; }, 4000);
+      return;
+    }
+    call("/api/stop", "", function (t) {
+      if (!t) { reachable = false; draw(); return; }
+      ended = true;
+      $("page").hidden = true;
+      $("ended").hidden = false;
+      window.scrollTo(0, 0);
+    });
+  };
+
+  window.addEventListener("pointerdown", function () { document.body.className = "touch"; }, true);
+  window.addEventListener("keydown", function () { document.body.className = ""; }, true);
+
+  /* ---------------------------------------------------------------- go */
+  function poll() {
+    if (ended) return;
+    if (document.hidden) { setTimeout(poll, 1500); return; }
+    var before = changes;
+    call("/api/state", null, function (t) {
+      var first = !S;
+      /* You changed something while this was on its way, so it is old news. */
+      if (!t || before === changes) take(t);
+      if (first && S) {
+        who = S.same ? "all" : 1;
+        aim();
+        draw();
+      }
+      setTimeout(poll, reachable ? 1500 : 2500);
+    });
+  }
+  poll();
+}());
+</script>
+</body>
+</html>
