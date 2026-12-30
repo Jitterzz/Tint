@@ -61,7 +61,7 @@ To update Tint, load the new file. It replaces the one that is running.
 ## Good to know
 
 - **Load your HEN first.** Some HENs read the controller on the home screen for their own shortcuts. Only one program can open the controller there. If the HEN comes first, Tint shares its connection. If Tint comes first, the HEN's shortcuts may not work until you stop Tint.
-- **In games, your color comes about 30 seconds after the game starts.** Tint waits until the game has loaded and then joins it, once. The game may stop for a moment when that happens.
+- **In games, your color comes on a few seconds after the game starts** — once the game turns the controller on and Tint finds a safe moment to step in, usually within the first 10–20 seconds. Tint keeps looking for a safe moment instead of forcing one, so a busy game can take a little longer. It may stop the game for a split second when it steps in.
 - **If a game does not like it, Tint stays out.** When a game closes or the PS5 crashes right after Tint joined it, that game is left alone from then on. You can switch it back on, on the page, while the game is open.
 - **The light flickers in a game?** That game sets its own light all the time. Switch Tint off for it on the page. Tint remembers that.
 - **The light is too dim?** On the PS5, go to Settings > Accessories > Controller (General) > Brightness of Controller Indicators.
