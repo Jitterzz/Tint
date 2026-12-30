@@ -30,16 +30,17 @@
 #define LOOP_MS       40
 #define SECOND_MS     1000
 #define SETTLE_HOME   10 /* seconds the home screen gets after it starts */
-#define SETTLE_GAME   30 /* seconds a game gets to load */
+#define SETTLE_GAME   10 /* then Tint starts looking for a safe moment to join */
 
 /* Joining stops a process for a few milliseconds. The home screen does not
  * mind. A PS5 game can miss a frame, lose a button press or open its pause
- * menu, and some crash when it happens while they start. So Tint stays away
- * from a game while it loads, and then takes the first good moment. */
+ * menu, and some crash when it happens while they start. So Tint gives a game
+ * a short while, then joins at the first safe moment, and keeps looking for
+ * one instead of giving up when the game is busy. */
 #define LOOKS_HOME    6  /* then a longer break */
 #define LOOKS_PICKY   3  /* of those, wait for the best moment */
-#define LOOKS_GAME    3  /* then this game is left alone until it is opened again */
-#define MISSES_GAME   8  /* times a game did not have what we need */
+#define LOOKS_GAME    3  /* real join failures before a game is left alone */
+#define MISSES_GAME   20 /* times a game did not have what we need yet */
 #define JOINS_GAME    2  /* a new worker once, if the first one stopped */
 
 /* A process that ends this soon after we joined did not like it. */
@@ -300,7 +301,7 @@ static void try_load(place_t *p, const char *what, const control_t *ctl) {
   }
   if (rc == LOAD_MISSING) {
     p->misses++;
-    p->next_try = now + (p->misses < 3 ? 4000 : 15000);
+    p->next_try = now + (p->misses < MISSES_GAME ? 3000 : 15000);
     if (!is_home && p->misses >= MISSES_GAME)
       p->left_alone = 1;
   } else {
@@ -308,8 +309,10 @@ static void try_load(place_t *p, const char *what, const control_t *ctl) {
     p->looked_at = now;
     p->fails += rc == LOAD_FAILED;
     if (!is_home) {
-      p->next_try = now + 10000;
-      p->left_alone = p->looks >= LOOKS_GAME;
+      /* A busy moment is not a failure: keep looking for a safe one, and give
+       * up only on real trouble or after a long while. */
+      p->next_try = now + 4000;
+      p->left_alone = p->fails >= LOOKS_GAME || p->looks >= 20;
     } else if (p->looks < LOOKS_HOME) {
       p->next_try = now + (rc == LOAD_FAILED ? 4000 : 1500);
     } else {

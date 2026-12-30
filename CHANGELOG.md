@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Your color comes on in games much sooner. Tint used to wait a flat 30 seconds before stepping into a game; now it starts after about 10 and joins at the first safe moment, and it keeps looking for one instead of giving up when the game is busy. It still waits for a safe moment on purpose, because stepping into a game at a bad one can disturb it. Your color still cannot show until the game itself turns the controller on, which is a few seconds into any game
+
 ## 1.0.2
 
 - Fixed: Tint did not start at all on some jailbreaks (it closed again right after it was launched, with no page and no light). It linked system libraries that some setups cannot load into a payload, and that stopped the whole payload from starting. Tint no longer links them; the signed-in user list comes from the home screen instead
