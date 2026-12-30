@@ -18,8 +18,6 @@ enum side_state {
   SIDE_OFF /* turned off by you */
 };
 
-enum tile_state { TILE_IDLE = 0, TILE_WORKING, TILE_ADDED, TILE_REMOVED, TILE_FAILED };
-
 typedef struct side {
   int state;
   uint32_t lit;     /* controllers showing the color */
@@ -37,7 +35,6 @@ typedef struct app {
   side_t game;
   char game_id[GAME_ID_SIZE];
   char game_name[GAME_NAME_SIZE];
-  int tile;
 
   volatile int port; /* 0 until the page is up */
   volatile int quit;
@@ -53,7 +50,3 @@ void app_cfg_changed(void);
 int http_start(void);
 void http_restart(void); /* new socket, after rest mode or a new address */
 void http_stop(void);
-
-/* Add or remove the home screen icon, on a thread of its own. */
-void tile_start(int add);
-int tile_installed(void);

@@ -13,7 +13,6 @@ typedef struct worker {
   intptr_t data; /* the shared data, inside that process */
   uint32_t seq;
   uint32_t beat;
-  int direct; /* the debug system call can reach it */
   control_t sent;
 } worker_t;
 

@@ -131,20 +131,9 @@ static const char *side_name(int state) {
   }
 }
 
-static const char *tile_name(int state) {
-  switch (state) {
-  case TILE_WORKING: return "working";
-  case TILE_ADDED: return "added";
-  case TILE_REMOVED: return "removed";
-  case TILE_FAILED: return "failed";
-  default: return "idle";
-  }
-}
-
 static void answer_state(int fd) {
   char buf[4096], fw[16], ip[24] = "";
   text_t t = {buf, sizeof(buf), 0};
-  const int installed = tile_installed();
 
   firmware_text(fw, sizeof(fw));
   local_ip(ip, sizeof(ip));
@@ -170,9 +159,7 @@ static void answer_state(int fd) {
   add_quoted(&t, app.game_id);
   add(&t, ",\"name\":");
   add_quoted(&t, app.game_name);
-  add(&t, ",\"skip\":%s},", app.game_id[0] && config_skips(c, app.game_id) ? "true" : "false");
-  add(&t, "\"tile\":\"%s\",\"tileThere\":%s}", tile_name(app.tile),
-      installed ? "true" : "false");
+  add(&t, ",\"skip\":%s}}", app.game_id[0] && config_skips(c, app.game_id) ? "true" : "false");
   app_unlock();
 
   answer(fd, "200 OK", "application/json", "no-store", buf, t.used);
@@ -324,8 +311,6 @@ static void handle(int fd) {
     change_switches(body);
   } else if (!strcmp(path, "/api/game")) {
     change_game(body);
-  } else if (!strcmp(path, "/api/tile")) {
-    tile_start(is_on(body, "add", 1));
   } else if (!strcmp(path, "/api/stop")) {
     say("page: stop");
     app.quit = 1;

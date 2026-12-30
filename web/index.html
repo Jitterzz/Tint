@@ -273,10 +273,6 @@ pre { max-height: 260px; margin: 0 0 12px; padding: 14px; overflow: auto; border
     <section class="rows">
       <h2>This payload</h2>
       <div>
-        <p><strong>Icon on the PS5 home screen</strong><small id="tile-note">Opens this page on the TV.</small></p>
-        <button class="btn" id="tile">Add</button>
-      </div>
-      <div>
         <p><strong>Something not working?</strong><small>The log says what the PS5 answered.</small></p>
         <button class="btn" id="log">Show log</button>
       </div>
@@ -609,9 +605,6 @@ pre { max-height: 260px; margin: 0 0 12px; padding: 14px; overflow: auto; border
       $("game").disabled = !S.games;
     }
 
-    $("tile").disabled = S.tile === "working";
-    $("tile").textContent = S.tile === "working" ? "Working…" : S.tileThere ? "Remove" : "Add";
-    $("tile-note").textContent = S.tile === "failed" ? "The PS5 didn’t accept it. The log says why." : "Opens this page on the TV.";
     $("about").textContent = "Tint " + S.version + " on firmware " + S.fw + (S.ip ? ", at " + S.ip + ":" + S.port : "");
   }
   /* The colored part of a slider ends under the middle of its thumb. */
@@ -673,7 +666,6 @@ pre { max-height: 260px; margin: 0 0 12px; padding: 14px; overflow: auto; border
   $("on").onclick = function () { if (S) { S.on = !S.on; draw(); post("/api/set", "on=" + (S.on ? 1 : 0)); } };
   $("games").onclick = function () { if (S) { S.games = !S.games; draw(); post("/api/set", "games=" + (S.games ? 1 : 0)); } };
   $("game").onclick = function () { S.game.skip = !S.game.skip; draw(); post("/api/game", "id=" + S.game.id + "&use=" + (S.game.skip ? 0 : 1)); };
-  $("tile").onclick = function () { if (S) { S.tile = "working"; draw(); post("/api/tile", "add=" + (S.tileThere ? 0 : 1)); } };
 
   $("log").onclick = function () {
     var box = $("log-box");

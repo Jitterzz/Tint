@@ -220,32 +220,38 @@ int worker_load(worker_t *w, pid_t pid, uint32_t role, const control_t *ctl, int
   w->seq = s.seq;
   w->sent = *ctl;
   uint32_t magic = 0;
-  w->direct = !mdbg_copyout(pid, w->data, &magic, sizeof(magic)) && magic == TINT_MAGIC;
-  say("%s: worker running in process %d at %llx (calm %d, debug call %s)", where, (int)pid,
-      (unsigned long long)base, calm, w->direct ? "works" : "refused");
+  const int mdbg_ok =
+      !mdbg_copyout(pid, w->data, &magic, sizeof(magic)) && magic == TINT_MAGIC;
+  say("%s: worker running in process %d at %llx (calm %d, debug call %s; talking to it "
+      "through the kernel)", where, (int)pid, (unsigned long long)base, calm,
+      mdbg_ok ? "works" : "refused");
   return LOAD_OK;
 }
 
-/* Reach into the worker's data. The debug system call checks that the process
- * is still there. The SDK's other way does not, so it is only used on consoles
- * where the first one never worked, and only right after checking. */
+/* Reach into the worker's data. kernel_proc_copyin/copyout try the debug
+ * system call first and, when it is refused, fall back to the kernel's own
+ * page tables. Some setups (kstuff) allow the debug call for the moment the
+ * worker loads and refuse it right after, so these always go through that
+ * pair, never the debug call on its own, and keep working when it stops. The
+ * process-there check keeps a write from landing in memory that was reused. */
 static int put(worker_t *w, size_t offset, const void *data, size_t size) {
   const intptr_t at = w->data + (intptr_t)offset;
-  if (w->direct)
-    return mdbg_copyin(w->pid, data, at, size) ? -1 : 0;
-  return proc_alive(w->pid) ? kernel_proc_copyin(w->pid, data, at, size) : -1;
+  if (!proc_alive(w->pid))
+    return -1;
+  return kernel_proc_copyin(w->pid, data, at, size) ? -1 : 0;
 }
 
 static int get(worker_t *w, size_t offset, void *data, size_t size) {
   const intptr_t at = w->data + (intptr_t)offset;
-  if (w->direct)
-    return mdbg_copyout(w->pid, at, data, size) ? -1 : 0;
-  return proc_alive(w->pid) ? kernel_proc_copyout(w->pid, at, data, size) : -1;
+  if (!proc_alive(w->pid))
+    return -1;
+  return kernel_proc_copyout(w->pid, at, data, size) ? -1 : 0;
 }
 
 int worker_send(worker_t *w, const control_t *ctl) {
   if (!memcmp(&w->sent, ctl, sizeof(*ctl)))
     return 0;
+  const int64_t t0 = now_ms();
   const uint32_t busy = w->seq + 1, done = w->seq + 2;
   if (put(w, offsetof(shared_t, seq), &busy, sizeof(busy)) ||
       put(w, offsetof(shared_t, ctl), ctl, sizeof(*ctl)) ||
@@ -253,6 +259,8 @@ int worker_send(worker_t *w, const control_t *ctl) {
     return -1;
   w->seq = done;
   w->sent = *ctl;
+  say("%s: new settings pushed in %lld ms", w->role == ROLE_HOME ? "home screen" : "game",
+      (long long)(now_ms() - t0));
   return 0;
 }
 

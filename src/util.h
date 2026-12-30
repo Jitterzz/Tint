@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #define TINT_NAME    "Tint"
-#define TINT_VERSION "1.0.1"
+#define TINT_VERSION "1.0.2"
 #define TINT_PROCESS "tint.elf"
 #define TINT_DIR     "/data/tint"
 

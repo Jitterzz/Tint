@@ -14,7 +14,7 @@ PS5_PORT ?= 9021
 
 B    := build
 ELF  := tint.elf
-SRCS := main.c http.c config.c tile.c inject.c trace.c target.c note.c util.c
+SRCS := main.c http.c config.c inject.c trace.c target.c note.c util.c
 OBJS := $(SRCS:%.c=$(B)/%.o)
 
 CFLAGS += -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections \
@@ -22,7 +22,10 @@ CFLAGS += -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sectio
           -DPAGE_HTML='"web/index.html"' \
           -DICON_PNG='"assets/icon0.png"' \
           -DFONT_WOFF2='"web/rubik.woff2"'
-LDLIBS += -lSceAppInstUtil -lSceUserService
+# No system libraries are linked. Linking libSceUserService stopped Tint from
+# starting on some setups, so the signed-in user list comes from the home
+# screen's own copy instead.
+LDLIBS +=
 
 # The worker is copied into other processes, so it is built on its own: no
 # libraries, no relocations, no floating point registers.

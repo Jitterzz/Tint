@@ -18,7 +18,7 @@
 #define CLOCK_MONOTONIC_ID 4
 
 #define TICK_ANIMATED_MS 40u  /* 25 color steps a second */
-#define TICK_HOME_MS     200u
+#define TICK_HOME_MS     80u 
 #define TICK_GAME_MS     100u
 #define REFRESH_HOME_MS  400u
 #define REFRESH_GAME_MS  350u /* against a game that keeps setting its own color,

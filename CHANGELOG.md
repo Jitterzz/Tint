@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+- Fixed: Tint did not start at all on some jailbreaks (it closed again right after it was launched, with no page and no light). It linked system libraries that some setups cannot load into a payload, and that stopped the whole payload from starting. Tint no longer links them; the signed-in user list comes from the home screen instead
+- Fixed: the light could take up to about 20 seconds to change after you picked a color, and the color often dropped while you were in a game. Tint now reaches the thread it runs in the home screen and in games through the kernel, instead of a debug call that some jailbreaks block a moment after the thread starts. The color changes right away and stays on in games
+- Removed the home-screen icon. The PS5's app installer is not reliable from a payload, so the icon could not be made to work on every setup. Open the page from your phone as before; add it to your phone's home screen for a one-tap shortcut
+
 ## 1.0.1
 
 Please use this version instead of 1.0.0, above all on firmware 14.00 and newer.

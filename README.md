@@ -13,7 +13,6 @@ Load `tint.elf`, open the address it shows on your phone, and pick a color. It s
 - **Every controller**: one light for all of them, or a different one for each player (up to 4)
 - **Games**: keep your color in games, or let all games or just one use their own light
 - **Remembers** your color. After a restart, load Tint again and it is back
-- **Optional icon** on the PS5 home screen that opens the page on the TV
 
 Nothing on the PS5 is patched. The page is built in and loads nothing from the internet.
 
@@ -25,7 +24,7 @@ Download `tint.elf` from the [latest release](https://github.com/Jitterzz/Tint/r
 2. Load `tint.elf`, in one of the ways below.
 3. The TV shows a message with an address like `192.168.1.24:8855`. Open it on your phone or computer, on the same network as the PS5. No message? The address is always your PS5's own, with `:8855` behind it.
 
-Your phone is the best place to pick colors, because you see the controller change while you do it.
+Your phone is the best place to pick colors, because you see the controller change while you do it. For a one-tap shortcut next time, open the page once and use your browser's **Add to Home Screen**. Turn on **Autoload** in Payload Manager (below) so Tint is always running, and the shortcut just works.
 
 ### With Payload Manager
 
@@ -67,7 +66,7 @@ To update Tint, load the new file. It replaces the one that is running.
 - **The light flickers in a game?** That game sets its own light all the time. Switch Tint off for it on the page. Tint remembers that.
 - **The light is too dim?** On the PS5, go to Settings > Accessories > Controller (General) > Brightness of Controller Indicators.
 - **There is no password.** Like other payload pages, anyone on your network can open it. All they can do there is change Tint's settings or stop it.
-- **To remove it**, tap Remove next to the icon if you added one, then Stop. Its settings are in `/data/tint`.
+- **To remove it**, open the page and press **Stop**. Its settings are in `/data/tint`.
 
 ## Which firmwares
 
@@ -106,7 +105,6 @@ Tint is new code, but it stands on what these people worked out and shared:
 - [AniketosHEN](https://github.com/xS3Cx/AniketosHEN), which showed that the home screen can set the light
 - [PrefBar](https://github.com/X1NONs/PrefBar) by X1NONs and porhe911, which showed how to start a thread in the home screen on 14.xx
 - [Ghostcontrol](https://github.com/StonedModder/Ghostcontrol-PS5-USB-Controller-Patcher), [PS5-Suite](https://github.com/manos555555/PS5-Suite) and [DualSense Turbo](https://github.com/X-F1REBALL-X/dualsense-turbo) for what they found out about the controller
-- [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) for the way to put an icon on the home screen
 - The [Rubik](https://github.com/googlefonts/rubik) font
 
 ## License
